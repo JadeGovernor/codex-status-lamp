@@ -1,0 +1,80 @@
+name: Watch offline lamp
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Notify when an active Mac disappears
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BARK_DEVICE_KEY: ${{ secrets.BARK_DEVICE_KEY }}
+          ISSUE_NUMBER: "1"
+        run: |
+          set -euo pipefail
+          gh issue view "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" \
+            --json body,labels > /tmp/status-lamp-issue.json
+          python3 - <<'PY'
+          import json, os, re, time, urllib.request
+
+          issue = json.load(open('/tmp/status-lamp-issue.json', encoding='utf-8'))
+          body = issue.get('body') or ''
+          labels = {item['name'] for item in issue.get('labels', [])}
+          generated = re.search(r'^generated_at=(\d+)$', body, re.M)
+          active = re.search(r'^active=([01])$', body, re.M)
+          standby = re.search(r'^standby=([01])$', body, re.M)
+          stale = bool(
+              generated and active and standby and
+              active.group(1) == '1' and standby.group(1) == '0' and
+              time.time() * 1000 - int(generated.group(1)) > 240_000
+          )
+          labelled = 'status-lamp-offline' in labels
+          print(f'stale={stale} labelled={labelled}')
+          if stale and not labelled and os.environ.get('BARK_DEVICE_KEY'):
+              payload = json.dumps({
+                  'device_key': os.environ['BARK_DEVICE_KEY'],
+                  'title': '⚪ 连接中断｜Codex 状态灯',
+                  'body': '有活动项目，但 Mac 已经超过 4 分钟没有更新。',
+                  'level': 'timeSensitive',
+                  'group': 'codex-status-lamp',
+              }).encode()
+              request = urllib.request.Request(
+                  'https://api.day.app/push',
+                  data=payload,
+                  headers={'Content-Type': 'application/json'},
+              )
+              with urllib.request.urlopen(request, timeout=15) as response:
+                  if not response.ok:
+                      raise RuntimeError('Bark push failed')
+              print('offline_notification=sent')
+          elif not stale and labelled:
+              print('remove_label=yes')
+          else:
+              print('offline_notification=not_needed')
+          PY
+          # A fresh heartbeat or an intentional standby clears the old offline mark.
+          python3 - <<'PY' > /tmp/status-lamp-action
+          import json, re, time
+          issue = json.load(open('/tmp/status-lamp-issue.json', encoding='utf-8'))
+          body=issue.get('body') or ''
+          labels={item['name'] for item in issue.get('labels', [])}
+          g=re.search(r'^generated_at=(\d+)$',body,re.M)
+          a=re.search(r'^active=([01])$',body,re.M)
+          s=re.search(r'^standby=([01])$',body,re.M)
+          stale=bool(g and a and s and a.group(1)=='1' and s.group(1)=='0' and time.time()*1000-int(g.group(1))>240000)
+          print('add' if stale and 'status-lamp-offline' not in labels else 'remove' if not stale and 'status-lamp-offline' in labels else 'none')
+          PY
+          action=$(cat /tmp/status-lamp-action)
+          if [ "$action" = add ]; then
+            gh issue edit "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --add-label status-lamp-offline
+          elif [ "$action" = remove ]; then
+            gh issue edit "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --remove-label status-lamp-offline
+          fi

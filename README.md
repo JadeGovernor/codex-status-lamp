@@ -12,8 +12,10 @@
 
 ## 组成
 
-- `local/`：Mac 上的状态服务、Codex hooks 和 MCP 工具。
-- `worker/`：Cloudflare 上很小的一份在线中继，保存状态并调用 Bark。
+- `local/`：Mac 上的状态服务、Codex hooks、Bark 提醒和 MCP 工具。
 - `apps/pwa/`：由 GitHub Pages 提供的 iPhone 主屏幕网页 App。
+- `.github/workflows/offline-watch.yml`：GitHub Actions 定时检查 Mac 是否失联。
+- `worker/`：保留的 Cloudflare 中继备选实现；当前离线环境使用 GitHub 加密状态流。
 
-凭证、Bark device key 和当前任务状态都不会提交到本仓库。
+凭证、Bark device key 和明文任务状态都不会提交到本仓库。手机访问的项目内容使用
+AES-GCM 加密，公开 GitHub issue 只保存密文和心跳时间。

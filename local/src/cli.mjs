@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import readline from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
@@ -55,7 +56,36 @@ async function setBark() {
     ));
     secrets.barkDeviceKey = key;
     saveSecrets(locations.secrets, secrets);
-    console.log("Bark device key 已保存到仅当前用户可读的本地文件中。");
+    const repo = loadConfig(locations.config).feed?.repository ||
+      "JadeGovernor/codex-status-lamp";
+    const secret = spawnSync(
+      "gh",
+      ["secret", "set", "BARK_DEVICE_KEY", "--repo", repo],
+      { input: key, encoding: "utf8" }
+    );
+    if (secret.status !== 0) {
+      throw new Error("Bark key 已保存到本机，但同步到 GitHub offline watcher 失败。");
+    }
+    spawnSync("launchctl", [
+      "kickstart",
+      "-k",
+      `gui/${process.getuid()}/com.jadegovernor.codex-status-lamp`
+    ]);
+    const response = await fetch("https://api.day.app/push", {
+      method: "POST",
+      headers: { "Content-Type": "application/json; charset=utf-8" },
+      body: JSON.stringify({
+        device_key: key,
+        title: "🟢 绑定成功｜Codex 状态灯",
+        body: "Bark 已经可以接收黄灯、红灯和 Mac 失联提醒。",
+        level: "active",
+        group: "codex-status-lamp"
+      }),
+      signal: AbortSignal.timeout(10_000)
+    });
+    if (!response.ok) throw new Error("Bark 测试通知发送失败，请重新复制测试 URL。");
+    console.log("已保存 Bark URL，并发送了一条绑定成功通知。");
+    console.log("请检查 iPhone 锁屏上的 Bark 通知。");
   } finally {
     prompt.close();
   }
@@ -82,6 +112,13 @@ async function printPairing() {
   const locations = paths();
   const config = loadConfig(locations.config);
   const secrets = ensureSecrets(locations.secrets);
+  if (config.feed.enabled && config.feed.issueNumber) {
+    console.log("\n状态灯访问码（已分组，可连同横线一起复制）：\n");
+    console.log(`  ${secrets.feedCode}\n`);
+    console.log("在已经添加到主屏幕的“状态灯”App 中输入或粘贴这 20 个字符。");
+    console.log("它只用于解密只读状态；手机仍不能修改 Codex 或执行任何操作。");
+    return;
+  }
   if (!config.cloud.enabled || !config.cloud.baseUrl) {
     throw new Error("请先配置在线中继地址。");
   }
@@ -116,6 +153,23 @@ async function testPush() {
   const locations = paths();
   const config = loadConfig(locations.config);
   const secrets = ensureSecrets(locations.secrets);
+  if (secrets.barkDeviceKey) {
+    const response = await fetch("https://api.day.app/push", {
+      method: "POST",
+      headers: { "Content-Type": "application/json; charset=utf-8" },
+      body: JSON.stringify({
+        device_key: secrets.barkDeviceKey,
+        title: "🟢 测试通知｜Codex 状态灯",
+        body: "Bark 连接正常。",
+        level: "active",
+        group: "codex-status-lamp"
+      }),
+      signal: AbortSignal.timeout(10_000)
+    });
+    if (!response.ok) throw new Error("Bark 测试通知发送失败。");
+    console.log("测试通知已发出，请检查 iPhone 的 Bark。");
+    return;
+  }
   if (!config.cloud.enabled || !config.cloud.baseUrl) {
     throw new Error("请先配置在线中继地址。");
   }

@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { generateFeedCode } from "./feed-crypto.mjs";
 
 const DEFAULT_CONFIG = {
   schemaVersion: 1,
@@ -12,6 +13,13 @@ const DEFAULT_CONFIG = {
     enabled: false,
     baseUrl: "",
     heartbeatSeconds: 20
+  },
+  feed: {
+    enabled: false,
+    repository: "JadeGovernor/codex-status-lamp",
+    issueNumber: 0,
+    heartbeatSeconds: 60,
+    offlineAfterSeconds: 180
   },
   power: {
     keepAwakeWhileNeeded: true
@@ -38,6 +46,7 @@ export function loadConfig(configPath) {
   const config = readJson(configPath, DEFAULT_CONFIG);
   config.service = { ...DEFAULT_CONFIG.service, ...(config.service || {}) };
   config.cloud = { ...DEFAULT_CONFIG.cloud, ...(config.cloud || {}) };
+  config.feed = { ...DEFAULT_CONFIG.feed, ...(config.feed || {}) };
   config.power = { ...DEFAULT_CONFIG.power, ...(config.power || {}) };
   return config;
 }
@@ -56,6 +65,10 @@ export function ensureSecrets(secretsPath) {
       existing[key] = crypto.randomBytes(32).toString("base64url");
       changed = true;
     }
+  }
+  if (!existing.feedCode) {
+    existing.feedCode = generateFeedCode();
+    changed = true;
   }
   if (changed || !fs.existsSync(secretsPath)) {
     writePrivateJson(secretsPath, existing, 0o600);

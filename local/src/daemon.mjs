@@ -2,9 +2,11 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { BarkNotifier } from "./bark-notifier.mjs";
 import { CloudSync } from "./cloud-sync.mjs";
 import { ensureSecrets, loadConfig } from "./config.mjs";
 import { HookController } from "./controller.mjs";
+import { GithubFeedSync } from "./github-feed-sync.mjs";
 import { paths } from "./paths.mjs";
 import { PowerKeeper } from "./power.mjs";
 import { StateStore } from "./store.mjs";
@@ -59,25 +61,43 @@ export async function startDaemon() {
   let shutdown = false;
 
   const power = new PowerKeeper({ enabled: config.power.keepAwakeWhileNeeded });
-  const cloud = new CloudSync({
-    baseUrl: config.cloud.enabled ? config.cloud.baseUrl : "",
-    token: secrets.agentToken,
-    heartbeatSeconds: config.cloud.heartbeatSeconds,
-    getSnapshot: () => store.publicSnapshot({
-      standby: !power.desired,
-      powerHeld: power.held
-    }),
-    onResult: (ok, error) => {
-      if (ok) lastCloudSuccess = new Date().toISOString();
-      if (!ok) console.error(`[cloud] ${error?.message || "同步失败"}`);
-    }
+  const snapshot = () => store.publicSnapshot({
+    standby: !power.desired,
+    powerHeld: power.held
+  });
+  const syncResult = (ok, error) => {
+    if (ok) lastCloudSuccess = new Date().toISOString();
+    if (!ok) console.error(`[sync] ${error?.message || "同步失败"}`);
+  };
+  const useGithubFeed = Boolean(config.feed.enabled && config.feed.issueNumber);
+  const sync = useGithubFeed
+    ? new GithubFeedSync({
+        repository: config.feed.repository,
+        issueNumber: config.feed.issueNumber,
+        code: secrets.feedCode,
+        heartbeatSeconds: config.feed.heartbeatSeconds,
+        getSnapshot: snapshot,
+        onResult: syncResult
+      })
+    : new CloudSync({
+        baseUrl: config.cloud.enabled ? config.cloud.baseUrl : "",
+        token: secrets.agentToken,
+        heartbeatSeconds: config.cloud.heartbeatSeconds,
+        getSnapshot: snapshot,
+        onResult: syncResult
+      });
+  const notifier = new BarkNotifier({
+    key: secrets.barkDeviceKey,
+    pushUrl: process.env.BARK_PUSH_URL || "https://api.day.app/push",
+    deliveryPath: path.join(locations.home, "deliveries.json")
   });
 
   const reconcile = () => {
     power.reconcile(store.hasActiveProjects());
-    cloud.schedule();
+    sync.schedule();
+    notifier.schedule(store.publicSnapshot({}).projects);
   };
-  power.onChange = () => cloud.schedule();
+  power.onChange = () => sync.schedule();
   power.reconcile(store.hasActiveProjects());
 
   const server = http.createServer(async (request, response) => {
@@ -89,7 +109,11 @@ export async function startDaemon() {
           pid: process.pid,
           revision: store.state.revision,
           powerHeld: power.held,
-          cloudConfigured: Boolean(config.cloud.enabled && config.cloud.baseUrl),
+          syncMode: useGithubFeed ? "github-feed" : "cloudflare",
+          cloudConfigured: useGithubFeed ||
+            Boolean(config.cloud.enabled && config.cloud.baseUrl),
+          feedConfigured: Boolean(useGithubFeed),
+          barkConfigured: Boolean(secrets.barkDeviceKey),
           lastCloudSuccess
         });
       }
@@ -126,7 +150,8 @@ export async function startDaemon() {
     server.listen(config.service.port, config.service.host, resolve);
   });
   fs.writeFileSync(locations.pid, `${process.pid}\n`, { mode: 0o600 });
-  cloud.start();
+  sync.start();
+  notifier.schedule(store.publicSnapshot({}).projects, 0);
 
   console.log(
     `[daemon] listening on http://${config.service.host}:${config.service.port}`
@@ -137,7 +162,7 @@ export async function startDaemon() {
     shutdown = true;
     console.log(`[daemon] ${signal}, shutting down`);
     power.stop();
-    await cloud.stop(store.publicSnapshot({ standby: true, powerHeld: false }));
+    await sync.stop(store.publicSnapshot({ standby: true, powerHeld: false }));
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 1000).unref();
   };

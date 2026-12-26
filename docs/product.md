@@ -53,5 +53,6 @@
 
 ## 隐私
 
-在线中继只保存项目别名、状态、简短原因、完成依据和时间。它不保存对话正文。
-Bark device key 只保存在 Cloudflare secret 中；源码和公开 Pages 中没有任何凭证。
+公开 GitHub issue 只保存加密后的项目别名、状态、简短原因、完成依据、时间和心跳。
+访问码只保存在 Mac 与已经配对的手机中。它不保存对话正文，也不出现在公开 Pages。
+Bark device key 只保存在本机受限文件和 GitHub Actions secret 中。

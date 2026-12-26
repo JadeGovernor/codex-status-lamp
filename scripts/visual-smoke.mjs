@@ -3,6 +3,7 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
+import { encryptFeedSnapshot } from "../local/src/feed-crypto.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const webRoot = path.join(root, "apps", "pwa");
@@ -10,6 +11,7 @@ const output = process.env.VISUAL_OUTPUT || "/tmp/codex-status-lamp-visual";
 fs.mkdirSync(output, { recursive: true });
 
 const now = Date.now();
+const feedCode = "ABCDE-FGHJK-MNPQR-STUVW";
 let mode = "idle";
 const projectBase = {
   id: "thread-method",
@@ -61,30 +63,46 @@ const server = http.createServer((request, response) => {
     response.end(JSON.stringify({ readToken: "mock-read-token" }));
     return;
   }
-  if (request.method === "GET" && url.pathname === "/v1/state") {
+  if (request.method === "GET" && url.pathname === "/github-issue") {
     const disconnected = mode === "offline";
     const selected = variants[disconnected ? "working" : mode];
+    const generatedAt = disconnected ? now - 185_000 : now - 1000;
+    const snapshot = {
+      schemaVersion: 1,
+      agentId: "visual-test",
+      revision: 12,
+      generatedAt: new Date(generatedAt).toISOString(),
+      standby: false,
+      powerHeld: true,
+      projects: [selected]
+    };
+    const body = [
+      "<!-- codex-status-lamp:v1 -->",
+      "LAMP_FEED_V1",
+      `generated_at=${generatedAt}`,
+      `active=${["working", "waiting"].includes(selected.status) ? 1 : 0}`,
+      "standby=0",
+      `payload=${encryptFeedSnapshot(snapshot, feedCode)}`,
+      ""
+    ].join("\n");
     response.writeHead(200, {
       "Content-Type": "application/json",
-      "Cache-Control": "no-store"
+      "Cache-Control": "no-store",
+      ETag: `"visual-${mode}"`
     });
     response.end(JSON.stringify({
-      schemaVersion: 1,
-      revision: 12,
-      generatedAt: new Date().toISOString(),
-      projects: [selected],
-      connection: {
-        connected: !disconnected,
-        standby: false,
-        lastHeartbeatAt: now - 185_000,
-        offlineAfterSeconds: 120
-      }
+      number: 1,
+      body
     }));
     return;
   }
   if (url.pathname === "/config.js") {
     response.writeHead(200, { "Content-Type": mime[".js"] });
-    response.end(`window.STATUS_LAMP_CONFIG = ${JSON.stringify({ apiBase: site })};\n`);
+    response.end(`window.STATUS_LAMP_CONFIG = ${JSON.stringify({
+      mode: "github-feed",
+      issueApiUrl: `${site}/github-issue`,
+      offlineAfterSeconds: 180
+    })};\n`);
     return;
   }
   let pathname = url.pathname === "/" ? "/index.html" : url.pathname;
@@ -119,7 +137,7 @@ try {
   const page = await context.newPage();
   await page.goto(baseUrl);
   await page.screenshot({ path: path.join(output, "00-pairing.png") });
-  await page.locator("#pairCode").fill("ABCDEFGH");
+  await page.locator("#pairCode").fill(feedCode);
   await page.locator("#pairSubmit").click();
   await page.locator("#dashboardView").waitFor({ state: "visible" });
   await page.waitForTimeout(200);

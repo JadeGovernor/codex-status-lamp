@@ -1,3 +1,5 @@
+import { decryptFeed, FeedAccessError, normalizeFeedCode } from "./feed.js";
+
 const STORAGE_CONNECTION = "codex-status-lamp.connection";
 const STORAGE_SNAPSHOT = "codex-status-lamp.snapshot";
 
@@ -49,6 +51,9 @@ let lastSuccessfulRefresh = null;
 let online = false;
 let selectedProjectId = new URLSearchParams(location.search).get("project");
 let refreshInFlight = false;
+let feedEtag = "";
+let feedDecoded = null;
+let feedMeta = null;
 
 function readJson(key, fallback) {
   try {
@@ -70,6 +75,10 @@ function writeJson(key, value) {
 function apiBase() {
   const configured = String(window.STATUS_LAMP_CONFIG?.apiBase || "").replace(/\/+$/, "");
   return configured || connection?.apiBase || "";
+}
+
+function appMode() {
+  return window.STATUS_LAMP_CONFIG?.mode || "cloudflare";
 }
 
 function showPairing(message = "") {
@@ -272,15 +281,58 @@ function usableConnectionText() {
   return "Mac 连接正常";
 }
 
-async function refresh() {
-  if (!connection?.readToken || refreshInFlight) return;
-  refreshInFlight = true;
-  const base = apiBase();
-  if (!base) {
-    refreshInFlight = false;
-    return;
+function withFeedConnection(decoded, meta, now = Date.now()) {
+  const offlineAfterMs =
+    Number(window.STATUS_LAMP_CONFIG?.offlineAfterSeconds || 180) * 1000;
+  return {
+    ...decoded,
+    connection: {
+      connected: Boolean(meta.standby || now - meta.generatedAt <= offlineAfterMs),
+      standby: Boolean(meta.standby),
+      lastHeartbeatAt: meta.generatedAt,
+      offlineAfterSeconds: Math.floor(offlineAfterMs / 1000)
+    }
+  };
+}
+
+async function fetchGithubFeed(force = false, code = connection?.feedCode) {
+  const issueApiUrl = window.STATUS_LAMP_CONFIG?.issueApiUrl;
+  if (!issueApiUrl) throw new Error("手机网页尚未配置 GitHub 状态流地址。");
+  const headers = { Accept: "application/vnd.github+json" };
+  if (!force && feedEtag) headers["If-None-Match"] = feedEtag;
+  const response = await fetch(issueApiUrl, {
+    headers,
+    cache: "no-store",
+    signal: AbortSignal.timeout(10_000)
+  });
+  if (response.status === 304 && feedDecoded && feedMeta) {
+    return withFeedConnection(feedDecoded, feedMeta);
   }
+  if (!response.ok) throw new Error(`GitHub 状态流暂时不可用（${response.status}）`);
+  const issue = await response.json();
+  const decrypted = await decryptFeed(issue.body, code);
+  feedDecoded = decrypted.snapshot;
+  feedMeta = decrypted.feed;
+  feedEtag = response.headers.get("etag") || "";
+  return withFeedConnection(feedDecoded, feedMeta);
+}
+
+async function refresh() {
+  if (refreshInFlight) return;
+  const isFeed = appMode() === "github-feed";
+  if (isFeed ? !connection?.feedCode : !connection?.readToken) return;
+  refreshInFlight = true;
   try {
+    if (isFeed) {
+      snapshot = await fetchGithubFeed();
+      online = true;
+      lastSuccessfulRefresh = Date.now();
+      writeJson(STORAGE_SNAPSHOT, snapshot);
+      renderDashboard();
+      return;
+    }
+    const base = apiBase();
+    if (!base) throw new Error("网页尚未配置在线服务地址");
     const response = await fetch(`${base}/v1/state`, {
       headers: { Authorization: `Bearer ${connection.readToken}` },
       signal: AbortSignal.timeout(9000),
@@ -298,7 +350,12 @@ async function refresh() {
     lastSuccessfulRefresh = Date.now();
     writeJson(STORAGE_SNAPSHOT, snapshot);
     renderDashboard();
-  } catch {
+  } catch (error) {
+    if (error instanceof FeedAccessError) {
+      forgetConnection();
+      showPairing(error.message);
+      return;
+    }
     online = false;
     renderDashboard();
   } finally {
@@ -307,6 +364,21 @@ async function refresh() {
 }
 
 async function pairWithCode(rawCode) {
+  if (appMode() === "github-feed") {
+    const code = normalizeFeedCode(rawCode);
+    if (!/^[A-Z2-9]{20}$/.test(code)) {
+      throw new Error("请从 Mac 完整复制 20 个字符的状态灯访问码。");
+    }
+    const nextSnapshot = await fetchGithubFeed(true, code);
+    connection = { mode: "github-feed", feedCode: code };
+    writeJson(STORAGE_CONNECTION, connection);
+    snapshot = nextSnapshot;
+    online = true;
+    writeJson(STORAGE_SNAPSHOT, snapshot);
+    showDashboard();
+    renderDashboard();
+    return;
+  }
   const code = rawCode.trim().toUpperCase().replace(/\s+/g, "");
   if (!/^[A-Z2-9]{8}$/.test(code)) {
     throw new Error("请输入 Mac 上显示的 8 位配对码。");
@@ -323,7 +395,7 @@ async function pairWithCode(rawCode) {
   });
   const payload = await response.json();
   if (!response.ok) throw new Error(payload.error || "无法使用这个配对码");
-  connection = { apiBase: base, readToken: payload.readToken };
+  connection = { mode: "cloudflare", apiBase: base, readToken: payload.readToken };
   writeJson(STORAGE_CONNECTION, connection);
   showDashboard();
   await refresh();
@@ -333,6 +405,9 @@ function forgetConnection() {
   connection = null;
   snapshot = null;
   online = false;
+  feedEtag = "";
+  feedDecoded = null;
+  feedMeta = null;
   localStorage.removeItem(STORAGE_CONNECTION);
   localStorage.removeItem(STORAGE_SNAPSHOT);
 }
@@ -359,11 +434,15 @@ elements.detailSheet.addEventListener("click", (event) => {
 });
 
 elements.settingsButton.addEventListener("click", () => {
-  try {
-    elements.apiHost.textContent = new URL(apiBase()).host;
-  } catch {
-    elements.apiHost.textContent = "—";
-  }
+  elements.apiHost.textContent = appMode() === "github-feed"
+    ? "GitHub 加密状态流"
+    : (() => {
+        try {
+          return new URL(apiBase()).host;
+        } catch {
+          return "—";
+        }
+      })();
   elements.settingsSheet.hidden = false;
   document.body.style.overflow = "hidden";
 });
@@ -383,7 +462,7 @@ elements.refreshButton.addEventListener("click", async () => {
   elements.refreshButton.textContent = "立即刷新";
 });
 elements.unpairButton.addEventListener("click", () => {
-  if (!window.confirm("解除后，需要输入新的配对码才能再次查看。")) return;
+  if (!window.confirm("解除后，需要重新输入访问码才能查看。")) return;
   forgetConnection();
   elements.settingsSheet.hidden = true;
   document.body.style.overflow = "";
@@ -400,6 +479,9 @@ async function boot() {
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js").catch(() => {});
   }
+  if (connection && (connection.mode || "cloudflare") !== appMode()) {
+    forgetConnection();
+  }
   const params = new URLSearchParams(location.search);
   const pair = params.get("pair");
   if (pair) {
@@ -411,7 +493,7 @@ async function boot() {
     } catch (error) {
       showPairing(error.message || "配对失败");
     }
-  } else if (connection?.readToken) {
+  } else if (connection?.readToken || connection?.feedCode) {
     showDashboard();
     if (snapshot) {
       online = false;
@@ -424,15 +506,15 @@ async function boot() {
 }
 
 setInterval(() => {
-  if (!document.hidden && connection?.readToken) refresh();
-}, 5000);
+  if (!document.hidden && (connection?.readToken || connection?.feedCode)) refresh();
+}, 10_000);
 
 setInterval(() => {
   if (!document.hidden && snapshot) renderDashboard();
 }, 30_000);
 
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && connection?.readToken) refresh();
+  if (!document.hidden && (connection?.readToken || connection?.feedCode)) refresh();
 });
 
 boot();
