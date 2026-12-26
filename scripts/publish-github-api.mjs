@@ -99,17 +99,10 @@ try {
 
 console.log(`Published ${createdCommit.sha}`);
 
-// GitHub's commit API omits the trailing newline that git adds to commit
-// objects. Recreate the exact Git object locally so branches stay aligned.
-const parentLines = parents.map((parent) => `parent ${parent}\n`).join("");
-const rawCommit = [
-  `tree ${createdCommit.tree.sha}`,
-  parentLines.trimEnd(),
-  `author ${createdCommit.author.name} <${createdCommit.author.email}> ${Math.floor(Date.parse(createdCommit.author.date) / 1000)} +0000`,
-  `committer ${createdCommit.committer.name} <${createdCommit.committer.email}> ${Math.floor(Date.parse(createdCommit.committer.date) / 1000)} +0000`,
-  "",
-  createdCommit.message
-].filter((line, index) => index !== 1 || line).join("\n");
+// GitHub's commit API omits the trailing newline that local `git commit`
+// adds. Recreate that exact Git object so local and remote branches point to
+// the same commit and future updates remain normal fast-forwards.
+const rawCommit = git(["cat-file", "-p", localCommit]).replace(/\n$/, "");
 const hashed = spawnSync("git", ["hash-object", "-t", "commit", "-w", "--stdin"], {
   cwd: root,
   input: rawCommit,
