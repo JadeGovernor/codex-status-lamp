@@ -1,0 +1,28 @@
+{
+  "name": "codex-status-lamp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A calm four-state status lamp for Codex conversations, with an iPhone PWA and Bark notifications.",
+  "scripts": {
+    "test": "node --test local/test/*.test.mjs worker/test/*.test.mjs",
+    "check": "node scripts/check-syntax.mjs",
+    "daemon": "node local/src/cli.mjs daemon",
+    "setup": "node local/src/cli.mjs setup",
+    "status": "node local/src/cli.mjs status",
+    "install:hooks": "node local/src/cli.mjs install",
+    "print-pairing": "node local/src/cli.mjs print-pairing",
+    "test-push": "node local/src/cli.mjs test-push",
+    "uninstall:hooks": "node local/src/cli.mjs uninstall"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4"
+  },
+  "engines": {
+    "node": ">=22.5"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1",
+    "wrangler": "^4.177.0"
+  }
+}

@@ -1,0 +1,15 @@
+name = "codex-status-lamp"
+main = "src/index.mjs"
+compatibility_date = "2026-12-01"
+
+[[durable_objects.bindings]]
+name = "ROOM"
+class_name = "StatusLampRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["StatusLampRoom"]
+
+[vars]
+PWA_URL = "https://jadegovernor.github.io/codex-status-lamp"
+OFFLINE_AFTER_SECONDS = "120"

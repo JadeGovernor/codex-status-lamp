@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#0b1118">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="状态灯">
+    <meta name="format-detection" content="telephone=no">
+    <link rel="manifest" href="./manifest.webmanifest">
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+    <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="./styles.css">
+    <title>状态灯</title>
+  </head>
+  <body>
+    <div class="ambient" aria-hidden="true"></div>
+    <main id="app">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">CODEX</p>
+          <h1>状态灯</h1>
+        </div>
+        <button id="settingsButton" class="icon-button" type="button" aria-label="设置" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"/>
+            <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06A1.7 1.7 0 0 0 15 19.37a1.7 1.7 0 0 0-1 .63 1.7 1.7 0 0 0-.37 1.08V21h-4v-.08A1.7 1.7 0 0 0 8.6 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.23 15a1.7 1.7 0 0 0-.63-1A1.7 1.7 0 0 0 2.52 14H2v-4h.52A1.7 1.7 0 0 0 3.6 8.6a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 8 4.23a1.7 1.7 0 0 0 1-.63A1.7 1.7 0 0 0 9.37 2.52V2h4v.52A1.7 1.7 0 0 0 14.4 3.6a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.37 8c.1.38.32.72.63 1 .3.27.68.4 1.08.37H22v4h-.92a1.7 1.7 0 0 0-1.08.37c-.3.27-.52.62-.6 1.26Z"/>
+          </svg>
+        </button>
+      </header>
+
+      <section id="pairingView" class="pairing" hidden>
+        <div class="pairing-lamp" aria-hidden="true"><span></span></div>
+        <p class="eyebrow">仅监控你明确加入的对话</p>
+        <h2>让 Codex 在手机里值班</h2>
+        <p class="lede">连接一次，以后添加项目只需要在 Codex 对话里说一句话。</p>
+        <form id="pairForm" class="pair-form">
+          <label for="pairCode">输入 Mac 上显示的配对码</label>
+          <input
+            id="pairCode"
+            name="code"
+            type="text"
+            inputmode="text"
+            autocomplete="one-time-code"
+            autocapitalize="characters"
+            spellcheck="false"
+            maxlength="8"
+            placeholder="8 位配对码"
+          >
+          <p id="pairError" class="inline-error" role="alert" hidden></p>
+          <button id="pairSubmit" class="primary-button" type="submit">连接状态灯</button>
+        </form>
+        <p class="privacy-note">手机只拥有只读访问权，不能在网页里修改 Codex 的状态或执行操作。</p>
+      </section>
+
+      <section id="dashboardView" hidden>
+        <div id="connectionBanner" class="connection-banner" role="status" hidden>
+          <span class="connection-dot"></span>
+          <div>
+            <strong>暂时无法取得最新状态</strong>
+            <p id="connectionMessage">下面保留的是上一次确认的内容。</p>
+          </div>
+        </div>
+
+        <section class="summary" aria-labelledby="summaryTitle">
+          <p id="summaryTitle" class="eyebrow">此刻</p>
+          <div class="summary-line">
+            <h2 id="summaryHeadline">正在连接…</h2>
+            <p id="summaryDetail">等待 Mac 上的状态服务</p>
+          </div>
+          <div id="summaryCounts" class="counts" aria-label="状态数量"></div>
+        </section>
+
+        <section class="projects-section" aria-labelledby="projectsTitle">
+          <div class="section-heading">
+            <div>
+              <p class="eyebrow">已加入监控</p>
+              <h2 id="projectsTitle">我的项目</h2>
+            </div>
+            <span id="projectCount" class="count-pill">0</span>
+          </div>
+          <div id="emptyState" class="empty-state" hidden>
+            <div class="empty-orbit"><span></span></div>
+            <h3>还没有项目</h3>
+            <p>在要监控的 Codex 对话里说：</p>
+            <blockquote>把这个对话添加到状态灯。</blockquote>
+          </div>
+          <div id="projectList" class="project-list" aria-live="polite"></div>
+        </section>
+      </section>
+    </main>
+
+    <div id="detailSheet" class="sheet-backdrop" hidden>
+      <section class="sheet" role="dialog" aria-modal="true" aria-labelledby="detailName">
+        <button id="closeDetail" class="sheet-close" type="button" aria-label="关闭">×</button>
+        <div id="detailLamp" class="detail-lamp" aria-hidden="true"><span></span></div>
+        <p id="detailStatus" class="eyebrow"></p>
+        <h2 id="detailName"></h2>
+        <p id="detailReason" class="detail-reason"></p>
+        <div id="detailEvidenceWrap" class="evidence" hidden>
+          <p class="eyebrow">完成依据</p>
+          <p id="detailEvidence"></p>
+        </div>
+        <div class="detail-meta">
+          <span id="detailUpdated"></span>
+          <span id="detailConnection"></span>
+        </div>
+      </section>
+    </div>
+
+    <div id="settingsSheet" class="sheet-backdrop" hidden>
+      <section class="sheet settings" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+        <button id="closeSettings" class="sheet-close" type="button" aria-label="关闭">×</button>
+        <p class="eyebrow">连接</p>
+        <h2 id="settingsTitle">状态灯设置</h2>
+        <dl class="settings-list">
+          <div><dt>在线服务</dt><dd id="apiHost">—</dd></div>
+          <div><dt>设备权限</dt><dd>只读</dd></div>
+          <div><dt>刷新方式</dt><dd>打开时每 5 秒</dd></div>
+        </dl>
+        <button id="refreshButton" class="secondary-button" type="button">立即刷新</button>
+        <button id="unpairButton" class="text-button danger" type="button">解除这台手机的连接</button>
+      </section>
+    </div>
+
+    <noscript>状态灯需要启用 JavaScript 才能连接你的 Mac。</noscript>
+    <script src="./config.js"></script>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
