@@ -115,6 +115,10 @@ async function printPairing() {
   if (config.feed.enabled && config.feed.issueNumber) {
     console.log("\n状态灯访问码（已分组，可连同横线一起复制）：\n");
     console.log(`  ${secrets.feedCode}\n`);
+    const copied = spawnSync("pbcopy", [], { input: secrets.feedCode, encoding: "utf8" });
+    if (copied.status === 0) {
+      console.log("已同时复制到 Mac 剪贴板，可直接在 iPhone 的通用剪贴板中粘贴。");
+    }
     console.log("在已经添加到主屏幕的“状态灯”App 中输入或粘贴这 20 个字符。");
     console.log("它只用于解密只读状态；手机仍不能修改 Codex 或执行任何操作。");
     return;
