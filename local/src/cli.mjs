@@ -44,6 +44,23 @@ async function setup() {
   }
 }
 
+async function setBark() {
+  const locations = paths();
+  const secrets = ensureSecrets(locations.secrets);
+  const prompt = readline.createInterface({ input, output });
+  try {
+    const key = (await prompt.question("请粘贴 Bark App 中的 device key（输入不会写入仓库）: ")).trim();
+    if (!/^[A-Za-z0-9_-]{10,100}$/.test(key)) {
+      throw new Error("Bark device key 格式不正确。");
+    }
+    secrets.barkDeviceKey = key;
+    saveSecrets(locations.secrets, secrets);
+    console.log("Bark device key 已保存到仅当前用户可读的本地文件中。");
+  } finally {
+    prompt.close();
+  }
+}
+
 function printStatus() {
   const locations = paths();
   if (!fs.existsSync(locations.state)) {
@@ -124,6 +141,8 @@ async function main() {
     await startDaemon();
   } else if (command === "setup") {
     await setup();
+  } else if (command === "set-bark") {
+    await setBark();
   } else if (command === "install") {
     const locations = installAll();
     console.log("已安装并启动 Codex 状态灯。");
@@ -142,6 +161,7 @@ async function main() {
     console.log(`Codex 状态灯
 
   npm run setup          配置在线中继和手机网页地址
+  npm run set-bark       在本地安全保存 Bark device key
   npm run install:hooks  安装 Mac 后台服务与 Codex 接入
   npm run print-pairing  生成一次性手机配对码
   npm run test-push      发送一条 Bark 测试通知

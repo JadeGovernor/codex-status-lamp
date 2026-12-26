@@ -178,8 +178,7 @@ export class StatusLampRoom extends DurableObject {
       title: "🟢 连接成功｜Codex 状态灯",
       body: "这是测试通知。真正的黄灯和红灯提醒会在项目状态改变时发送。",
       level: "active",
-      group: "codex-status-lamp",
-      url: this.env.PWA_URL
+      group: "codex-status-lamp"
     });
     return { ok: delivered };
   }
@@ -218,8 +217,7 @@ export class StatusLampRoom extends DurableObject {
         title: "⚪ 连接中断｜Codex 状态灯",
         body: `“${first.name}”最后确认是${label}，但 Mac 已失联。`,
         level: "timeSensitive",
-        group: "codex-status-lamp",
-        url: `${String(this.env.PWA_URL || "").replace(/\/+$/, "")}/?project=${encodeURIComponent(first.id)}`
+        group: "codex-status-lamp"
       });
       if (delivered) room.offlineNotified = true;
       await this.save(room);

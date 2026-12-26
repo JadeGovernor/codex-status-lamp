@@ -44,9 +44,12 @@ npm run test-push
 ## 3. 配对 iPhone
 
 1. 在 iPhone 的 App Store 安装 Bark，并允许通知。
-2. 从 Bark 复制 device key，填入 `npm run setup`。
+2. 从 Bark 复制 device key，运行 `npm run set-bark` 并在终端本地粘贴。
 3. Safari 打开 GitHub Pages 地址，分享 → 添加到主屏幕。
-4. 在 Mac 运行 `npm run print-pairing`，输入屏幕上的 8 位一次性配对码。
+4. 在 Mac 运行 `npm run print-pairing`，在已经添加到主屏幕的 App 中输入 8 位一次性配对码。
+
+二维码用于直接打开 Safari 版本；已安装的主屏幕 App 使用手动输入配对码最稳妥，
+因为 iOS 会分隔 Safari 与独立网页 App 的本地存储。
 
 手机获得只读 token，只可以读取项目状态，不能修改状态，也不能触发任何 Codex 操作。
 

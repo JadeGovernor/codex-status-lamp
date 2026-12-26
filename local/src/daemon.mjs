@@ -50,7 +50,6 @@ function authorized(request, token) {
 export async function startDaemon() {
   const locations = paths();
   fs.mkdirSync(locations.home, { recursive: true, mode: 0o700 });
-  fs.writeFileSync(locations.pid, `${process.pid}\n`, { mode: 0o600 });
 
   const config = loadConfig(locations.config);
   const secrets = ensureSecrets(locations.secrets);
@@ -126,6 +125,7 @@ export async function startDaemon() {
     server.once("error", reject);
     server.listen(config.service.port, config.service.host, resolve);
   });
+  fs.writeFileSync(locations.pid, `${process.pid}\n`, { mode: 0o600 });
   cloud.start();
 
   console.log(

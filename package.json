@@ -9,6 +9,7 @@
     "check": "node scripts/check-syntax.mjs",
     "daemon": "node local/src/cli.mjs daemon",
     "setup": "node local/src/cli.mjs setup",
+    "set-bark": "node local/src/cli.mjs set-bark",
     "status": "node local/src/cli.mjs status",
     "install:hooks": "node local/src/cli.mjs install",
     "print-pairing": "node local/src/cli.mjs print-pairing",

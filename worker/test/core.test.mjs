@@ -41,7 +41,7 @@ test("waiting and completion notifications carry project context", () => {
   const waiting = notificationFor(raw.projects[0], "https://example.test/lamp/");
   assert.match(waiting.title, /需要你处理｜方法论述/);
   assert.equal(waiting.level, "timeSensitive");
-  assert.match(waiting.url, /project=thread-1/);
+  assert.equal("url" in waiting, false);
   const complete = notificationFor({
     ...raw.projects[0],
     status: "complete",

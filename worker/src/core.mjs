@@ -60,15 +60,12 @@ export function activeProjects(snapshot) {
 }
 
 export function notificationFor(project, pwaUrl) {
-  const base = String(pwaUrl || "").replace(/\/+$/, "");
-  const url = `${base}/?project=${encodeURIComponent(project.id)}`;
   if (project.status === "waiting") {
     return {
       title: `🟡 需要你处理｜${project.name}`,
       body: project.reason || "Codex 正在等待你的处理。",
       level: "timeSensitive",
-      group: "codex-status-lamp",
-      url
+      group: "codex-status-lamp"
     };
   }
   if (project.status === "complete") {
@@ -76,8 +73,7 @@ export function notificationFor(project, pwaUrl) {
       title: `🔴 已完成｜${project.name}`,
       body: project.evidence || "已达到约定的完成条件。",
       level: "active",
-      group: "codex-status-lamp",
-      url
+      group: "codex-status-lamp"
     };
   }
   return null;
