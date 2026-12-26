@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import readline from "node:readline/promises";
 import { stdin as input, stdout as output } from "node:process";
+import { parseBarkDeviceKey } from "./bark.mjs";
 import {
   ensureSecrets,
   loadConfig,
@@ -49,10 +50,9 @@ async function setBark() {
   const secrets = ensureSecrets(locations.secrets);
   const prompt = readline.createInterface({ input, output });
   try {
-    const key = (await prompt.question("请粘贴 Bark App 中的 device key（输入不会写入仓库）: ")).trim();
-    if (!/^[A-Za-z0-9_-]{10,100}$/.test(key)) {
-      throw new Error("Bark device key 格式不正确。");
-    }
+    const key = parseBarkDeviceKey(await prompt.question(
+      "请粘贴 Bark 首页的测试 URL（输入不会写入仓库）: "
+    ));
     secrets.barkDeviceKey = key;
     saveSecrets(locations.secrets, secrets);
     console.log("Bark device key 已保存到仅当前用户可读的本地文件中。");

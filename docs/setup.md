@@ -44,7 +44,8 @@ npm run test-push
 ## 3. 配对 iPhone
 
 1. 在 iPhone 的 App Store 安装 Bark，并允许通知。
-2. 从 Bark 复制 device key，运行 `npm run set-bark` 并在终端本地粘贴。
+2. 从 Bark 首页复制“测试 URL”，运行 `npm run set-bark` 并在终端本地粘贴整条 URL；
+   命令会自动取出其中的 device key。
 3. Safari 打开 GitHub Pages 地址，分享 → 添加到主屏幕。
 4. 在 Mac 运行 `npm run print-pairing`，在已经添加到主屏幕的 App 中输入 8 位一次性配对码。
 
