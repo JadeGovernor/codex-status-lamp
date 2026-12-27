@@ -2,6 +2,7 @@ import { decryptFeed, FeedAccessError, normalizeFeedCode } from "./feed.js";
 
 const STORAGE_CONNECTION = "codex-status-lamp.connection";
 const STORAGE_SNAPSHOT = "codex-status-lamp.snapshot";
+const FOREGROUND_REFRESH_MS = 75_000;
 
 const STATUS = {
   idle: {
@@ -507,7 +508,7 @@ async function boot() {
 
 setInterval(() => {
   if (!document.hidden && (connection?.readToken || connection?.feedCode)) refresh();
-}, 10_000);
+}, FOREGROUND_REFRESH_MS);
 
 setInterval(() => {
   if (!document.hidden && snapshot) renderDashboard();
