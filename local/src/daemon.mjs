@@ -9,6 +9,7 @@ import { HookController } from "./controller.mjs";
 import { GithubFeedSync } from "./github-feed-sync.mjs";
 import { paths } from "./paths.mjs";
 import { PowerKeeper } from "./power.mjs";
+import { SessionWatcher } from "./session-watcher.mjs";
 import { StateStore } from "./store.mjs";
 
 const MAX_BODY_BYTES = 256 * 1024;
@@ -91,6 +92,12 @@ export async function startDaemon() {
     pushUrl: process.env.BARK_PUSH_URL || "https://api.day.app/push",
     deliveryPath: path.join(locations.home, "deliveries.json")
   });
+  const sessionWatcher = new SessionWatcher(store, {
+    onChange: () => reconcile(),
+    onResult: (ok, error) => {
+      if (!ok) console.error(`[watcher] ${error?.message || "会话读取失败"}`);
+    }
+  });
 
   const reconcile = () => {
     power.reconcile(store.hasActiveProjects());
@@ -151,6 +158,7 @@ export async function startDaemon() {
   });
   fs.writeFileSync(locations.pid, `${process.pid}\n`, { mode: 0o600 });
   sync.start();
+  sessionWatcher.start();
   notifier.schedule(store.publicSnapshot({}).projects, 0);
 
   console.log(
@@ -161,6 +169,7 @@ export async function startDaemon() {
     if (shutdown) return;
     shutdown = true;
     console.log(`[daemon] ${signal}, shutting down`);
+    sessionWatcher.stop();
     power.stop();
     await sync.stop(store.publicSnapshot({ standby: true, powerHeld: false }));
     server.close(() => process.exit(0));

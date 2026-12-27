@@ -267,6 +267,7 @@ export class StateStore {
     }
     if (project.status === "complete") return project;
     if (project.status === "waiting" && project.waitingKind === "permission") return project;
+    if (project.status === "waiting" && project.waitingKind) return project;
     return this.setStatus(project.id, "waiting", {
       reason: "Codex 已停下，正在等待你的下一步或补充",
       waitingKind: "turn_end"
