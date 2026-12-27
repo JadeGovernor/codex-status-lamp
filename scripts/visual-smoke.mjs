@@ -55,6 +55,30 @@ const mime = {
   ".png": "image/png"
 };
 
+function visualFeedBody() {
+  const disconnected = mode === "offline";
+  const selected = variants[disconnected ? "working" : mode];
+  const generatedAt = disconnected ? now - 185_000 : now - 1000;
+  const snapshot = {
+    schemaVersion: 1,
+    agentId: "visual-test",
+    revision: 12,
+    generatedAt: new Date(generatedAt).toISOString(),
+    standby: false,
+    powerHeld: true,
+    projects: [selected]
+  };
+  return [
+    "<!-- codex-status-lamp:v1 -->",
+    "LAMP_FEED_V1",
+    `generated_at=${generatedAt}`,
+    `active=${["working", "waiting"].includes(selected.status) ? 1 : 0}`,
+    "standby=0",
+    `payload=${encryptFeedSnapshot(snapshot, feedCode)}`,
+    ""
+  ].join("\n");
+}
+
 const server = http.createServer((request, response) => {
   const url = new URL(request.url, "http://127.0.0.1");
   const site = `http://${request.headers.host}`;
@@ -63,44 +87,17 @@ const server = http.createServer((request, response) => {
     response.end(JSON.stringify({ readToken: "mock-read-token" }));
     return;
   }
-  if (request.method === "GET" && url.pathname === "/github-issue") {
-    const disconnected = mode === "offline";
-    const selected = variants[disconnected ? "working" : mode];
-    const generatedAt = disconnected ? now - 185_000 : now - 1000;
-    const snapshot = {
-      schemaVersion: 1,
-      agentId: "visual-test",
-      revision: 12,
-      generatedAt: new Date(generatedAt).toISOString(),
-      standby: false,
-      powerHeld: true,
-      projects: [selected]
-    };
-    const body = [
-      "<!-- codex-status-lamp:v1 -->",
-      "LAMP_FEED_V1",
-      `generated_at=${generatedAt}`,
-      `active=${["working", "waiting"].includes(selected.status) ? 1 : 0}`,
-      "standby=0",
-      `payload=${encryptFeedSnapshot(snapshot, feedCode)}`,
-      ""
-    ].join("\n");
-    response.writeHead(200, {
-      "Content-Type": "application/json",
-      "Cache-Control": "no-store",
-      ETag: `"visual-${mode}"`
-    });
-    response.end(JSON.stringify({
-      number: 1,
-      body
-    }));
+  if (request.method === "GET" && url.pathname.endsWith("/json")) {
+    const body = visualFeedBody();
+    response.writeHead(200, { "Content-Type": "application/x-ndjson; charset=utf-8" });
+    response.end(`${JSON.stringify({ event: "message", message: body })}\n`);
     return;
   }
   if (url.pathname === "/config.js") {
     response.writeHead(200, { "Content-Type": mime[".js"] });
     response.end(`window.STATUS_LAMP_CONFIG = ${JSON.stringify({
       mode: "github-feed",
-      issueApiUrl: `${site}/github-issue`,
+      liveFeedUrl: site,
       offlineAfterSeconds: 180
     })};\n`);
     return;

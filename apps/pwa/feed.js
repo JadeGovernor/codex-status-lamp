@@ -10,6 +10,18 @@ export function normalizeFeedCode(value) {
   return String(value || "").toUpperCase().replace(/[^A-Z2-9]/g, "");
 }
 
+export async function feedTopic(code) {
+  const normalized = normalizeFeedCode(code);
+  if (!/^[A-Z2-9]{20}$/.test(normalized)) {
+    throw new FeedAccessError("访问码应为 20 个字符，请从 Mac 上完整复制。");
+  }
+  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(normalized));
+  const hex = [...new Uint8Array(digest)]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+  return `csl-${hex.slice(0, 24)}`;
+}
+
 async function deriveKey(code) {
   const normalized = normalizeFeedCode(code);
   if (!/^[A-Z2-9]{20}$/.test(normalized)) {

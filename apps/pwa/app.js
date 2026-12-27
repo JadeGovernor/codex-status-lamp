@@ -1,8 +1,13 @@
-import { decryptFeed, FeedAccessError, normalizeFeedCode } from "./feed.js";
+import {
+  decryptFeed,
+  FeedAccessError,
+  feedTopic,
+  normalizeFeedCode
+} from "./feed.js";
 
 const STORAGE_CONNECTION = "codex-status-lamp.connection";
 const STORAGE_SNAPSHOT = "codex-status-lamp.snapshot";
-const FOREGROUND_REFRESH_MS = 75_000;
+const FOREGROUND_REFRESH_MS = 8_000;
 
 const STATUS = {
   idle: {
@@ -52,9 +57,11 @@ let lastSuccessfulRefresh = null;
 let online = false;
 let selectedProjectId = new URLSearchParams(location.search).get("project");
 let refreshInFlight = false;
-let feedEtag = "";
+let feedBody = "";
 let feedDecoded = null;
 let feedMeta = null;
+let topicForCode = "";
+let cachedTopic = "";
 
 function readJson(key, fallback) {
   try {
@@ -297,24 +304,41 @@ function withFeedConnection(decoded, meta, now = Date.now()) {
 }
 
 async function fetchGithubFeed(force = false, code = connection?.feedCode) {
-  const issueApiUrl = window.STATUS_LAMP_CONFIG?.issueApiUrl;
-  if (!issueApiUrl) throw new Error("手机网页尚未配置 GitHub 状态流地址。");
-  const headers = { Accept: "application/vnd.github+json" };
-  if (!force && feedEtag) headers["If-None-Match"] = feedEtag;
-  const response = await fetch(issueApiUrl, {
-    headers,
+  const liveFeedUrl = String(window.STATUS_LAMP_CONFIG?.liveFeedUrl || "").replace(/\/+$/, "");
+  if (!liveFeedUrl) throw new Error("手机网页尚未配置实时状态流地址。");
+  if (topicForCode !== normalizeFeedCode(code)) {
+    cachedTopic = await feedTopic(code);
+    topicForCode = normalizeFeedCode(code);
+  }
+  const response = await fetch(
+    `${liveFeedUrl}/${cachedTopic}/json?poll=1&since=10m&t=${Date.now()}`,
+    {
     cache: "no-store",
     signal: AbortSignal.timeout(10_000)
-  });
-  if (response.status === 304 && feedDecoded && feedMeta) {
+    }
+  );
+  if (!response.ok) throw new Error(`GitHub 状态流暂时不可用（${response.status}）`);
+  const lines = (await response.text()).split("\n").filter(Boolean);
+  let body = "";
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    try {
+      const message = JSON.parse(lines[index]);
+      if (String(message.message || "").includes("LAMP_FEED_V1")) {
+        body = message.message;
+        break;
+      }
+    } catch {
+      // Ignore a non-message line from the live feed.
+    }
+  }
+  if (!body) throw new Error("还没有收到 Mac 的实时状态。");
+  if (!force && body === feedBody && feedDecoded && feedMeta) {
     return withFeedConnection(feedDecoded, feedMeta);
   }
-  if (!response.ok) throw new Error(`GitHub 状态流暂时不可用（${response.status}）`);
-  const issue = await response.json();
-  const decrypted = await decryptFeed(issue.body, code);
+  const decrypted = await decryptFeed(body, code);
   feedDecoded = decrypted.snapshot;
   feedMeta = decrypted.feed;
-  feedEtag = response.headers.get("etag") || "";
+  feedBody = body;
   return withFeedConnection(feedDecoded, feedMeta);
 }
 
@@ -406,7 +430,7 @@ function forgetConnection() {
   connection = null;
   snapshot = null;
   online = false;
-  feedEtag = "";
+  feedBody = "";
   feedDecoded = null;
   feedMeta = null;
   localStorage.removeItem(STORAGE_CONNECTION);

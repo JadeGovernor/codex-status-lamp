@@ -1,8 +1,6 @@
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
-import { encryptFeedSnapshot } from "./feed-crypto.mjs";
+import { spawn } from "node:child_process";
+import { encryptFeedSnapshot, feedTopic } from "./feed-crypto.mjs";
 
-const run = promisify(execFile);
 const FEED_MARKER = "<!-- codex-status-lamp:v1 -->";
 
 export function feedDocument(snapshot, code) {
@@ -30,6 +28,9 @@ export class GithubFeedSync {
     this.getSnapshot = options.getSnapshot;
     this.onResult = options.onResult || (() => {});
     this.gh = options.gh || "gh";
+    this.liveFeedBase = String(options.liveFeedBase || "https://ntfy.sh").replace(/\/+$/, "");
+    this.topic = feedTopic(options.code);
+    this.fetch = options.fetch || globalThis.fetch;
     this.stopped = true;
     this.sending = false;
     this.pending = false;
@@ -51,14 +52,24 @@ export class GithubFeedSync {
     this.quickTimer.unref?.();
   }
 
-  async ghApi(args, body) {
-    const commandArgs = ["api", ...args];
-    if (body !== undefined) commandArgs.push("--field", `body=${body}`);
-    return run(this.gh, commandArgs, {
-      encoding: "utf8",
-      maxBuffer: 8 * 1024 * 1024,
-      timeout: 12_000,
-      env: process.env
+  async ghApi(args, input) {
+    return new Promise((resolve, reject) => {
+      const child = spawn(this.gh, ["api", ...args], {
+        env: process.env,
+        stdio: ["pipe", "pipe", "pipe"]
+      });
+      let stdout = "";
+      let stderr = "";
+      const timer = setTimeout(() => child.kill("SIGTERM"), 15_000);
+      child.stdout.on("data", (chunk) => { stdout += chunk; });
+      child.stderr.on("data", (chunk) => { stderr += chunk; });
+      child.on("error", reject);
+      child.on("close", (code) => {
+        clearTimeout(timer);
+        if (code === 0) resolve(stdout);
+        else reject(new Error(stderr.trim() || `gh api exited with ${code}`));
+      });
+      child.stdin.end(input || "");
     });
   }
 
@@ -74,19 +85,33 @@ export class GithubFeedSync {
     }
   }
 
+  async publishLive(body) {
+    const response = await this.fetch(`${this.liveFeedBase}/${this.topic}`, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain; charset=utf-8" },
+      body,
+      signal: AbortSignal.timeout(8000)
+    });
+    if (!response.ok) throw new Error(`live feed HTTP ${response.status}`);
+  }
+
   async flush() {
     if (this.stopped || this.sending) return false;
     this.pending = false;
     this.sending = true;
     try {
-      const body = feedDocument(this.getSnapshot(), this.code);
+      const snapshot = this.getSnapshot();
+      const body = feedDocument(snapshot, this.code);
+      await this.publishLive(body);
       await this.ghApi(
         [
           "--method",
           "PATCH",
-          `repos/${this.repository}/issues/${this.issueNumber}`
+          `repos/${this.repository}/issues/${this.issueNumber}`,
+          "--input",
+          "-"
         ],
-        body
+        JSON.stringify({ body })
       );
       await this.clearOfflineLabel();
       this.onResult(true);
@@ -108,13 +133,16 @@ export class GithubFeedSync {
     if (!this.repository || !this.issueNumber || !finalSnapshot) return;
     try {
       const body = feedDocument(finalSnapshot, this.code);
+      await this.publishLive(body);
       await this.ghApi(
         [
           "--method",
           "PATCH",
-          `repos/${this.repository}/issues/${this.issueNumber}`
+          `repos/${this.repository}/issues/${this.issueNumber}`,
+          "--input",
+          "-"
         ],
-        body
+        JSON.stringify({ body })
       );
     } catch {
       // The PWA will derive a gray lamp after the freshness window.

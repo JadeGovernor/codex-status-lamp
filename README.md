@@ -18,4 +18,5 @@
 - `worker/`：保留的 Cloudflare 中继备选实现；当前离线环境使用 GitHub 加密状态流。
 
 凭证、Bark device key 和明文任务状态都不会提交到本仓库。手机访问的项目内容使用
-AES-GCM 加密，公开 GitHub issue 只保存密文和心跳时间。
+AES-GCM 加密；ntfy 只搬运几秒更新的密文，Bark 负责即时提醒，公开 GitHub issue
+保存同样的密文供失联兜底检查。

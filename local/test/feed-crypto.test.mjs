@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   decryptFeedSnapshot,
   encryptFeedSnapshot,
+  feedTopic,
   generateFeedCode,
   normalizeFeedCode
 } from "../src/feed-crypto.mjs";
@@ -11,6 +12,8 @@ import { feedDocument } from "../src/github-feed-sync.mjs";
 test("the phone access code encrypts and decrypts the private project snapshot", () => {
   const code = generateFeedCode();
   assert.equal(normalizeFeedCode(code).length, 20);
+  assert.match(feedTopic(code), /^csl-[a-f0-9]{24}$/);
+  assert.equal(feedTopic(code), feedTopic(code.replaceAll("-", "")));
   const snapshot = {
     schemaVersion: 1,
     projects: [{ name: "方法论述", status: "waiting", reason: "需要你确认" }]

@@ -50,3 +50,12 @@ export function decryptFeedSnapshot(payload, code) {
 export function formatFeedCode(code) {
   return normalizeFeedCode(code).match(/.{1,5}/g).join("-");
 }
+
+export function feedTopic(code) {
+  const normalized = normalizeFeedCode(code);
+  if (!/^[A-Z2-9]{20}$/.test(normalized)) {
+    throw new Error("状态灯访问码应为 20 个字符。");
+  }
+  const digest = crypto.createHash("sha256").update(normalized).digest("hex");
+  return `csl-${digest.slice(0, 24)}`;
+}
