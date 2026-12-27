@@ -311,7 +311,7 @@ async function fetchGithubFeed(force = false, code = connection?.feedCode) {
     topicForCode = normalizeFeedCode(code);
   }
   const response = await fetch(
-    `${liveFeedUrl}/${cachedTopic}/json?poll=1&since=10m&t=${Date.now()}`,
+    `${liveFeedUrl}/${cachedTopic}/json?poll=1&since=10m`,
     {
     cache: "no-store",
     signal: AbortSignal.timeout(10_000)

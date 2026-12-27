@@ -88,6 +88,11 @@ const server = http.createServer((request, response) => {
     return;
   }
   if (request.method === "GET" && url.pathname.endsWith("/json")) {
+    if (url.searchParams.has("t")) {
+      response.writeHead(200, { "Content-Type": "application/x-ndjson; charset=utf-8" });
+      response.end("");
+      return;
+    }
     const body = visualFeedBody();
     response.writeHead(200, { "Content-Type": "application/x-ndjson; charset=utf-8" });
     response.end(`${JSON.stringify({ event: "message", message: body })}\n`);
