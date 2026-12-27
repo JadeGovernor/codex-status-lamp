@@ -7,6 +7,7 @@ import {
 
 const STORAGE_CONNECTION = "codex-status-lamp.connection";
 const STORAGE_SNAPSHOT = "codex-status-lamp.snapshot";
+const APP_VERSION = "0.1.5";
 const FOREGROUND_REFRESH_MS = 8_000;
 
 const STATUS = {
@@ -47,7 +48,7 @@ const elements = Object.fromEntries(
     "projectList", "emptyState", "detailSheet", "closeDetail", "detailLamp",
     "detailStatus", "detailName", "detailReason", "detailEvidenceWrap",
     "detailEvidence", "detailUpdated", "detailConnection", "settingsSheet",
-    "closeSettings", "apiHost", "refreshButton", "unpairButton"
+    "closeSettings", "apiHost", "appVersion", "refreshButton", "unpairButton"
   ].map((id) => [id, document.getElementById(id)])
 );
 
@@ -62,6 +63,7 @@ let feedDecoded = null;
 let feedMeta = null;
 let topicForCode = "";
 let cachedTopic = "";
+let serviceWorkerRegistration = null;
 
 function readJson(key, fallback) {
   try {
@@ -469,6 +471,7 @@ elements.settingsButton.addEventListener("click", () => {
         }
       })();
   elements.settingsSheet.hidden = false;
+  elements.appVersion.textContent = APP_VERSION;
   document.body.style.overflow = "hidden";
 });
 
@@ -502,7 +505,25 @@ document.addEventListener("keydown", (event) => {
 
 async function boot() {
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      const lastReload = Number(
+        sessionStorage.getItem("codex-status-lamp.controller-reloaded") || 0
+      );
+      if (Date.now() - lastReload < 10_000) return;
+      sessionStorage.setItem(
+        "codex-status-lamp.controller-reloaded",
+        String(Date.now())
+      );
+      location.reload();
+    });
+    try {
+      serviceWorkerRegistration = await navigator.serviceWorker.register("./sw.js", {
+        updateViaCache: "none"
+      });
+      serviceWorkerRegistration.update().catch(() => {});
+    } catch {
+      // The page still works when service workers are unavailable.
+    }
   }
   if (connection && (connection.mode || "cloudflare") !== appMode()) {
     forgetConnection();
@@ -539,7 +560,10 @@ setInterval(() => {
 }, 30_000);
 
 document.addEventListener("visibilitychange", () => {
-  if (!document.hidden && (connection?.readToken || connection?.feedCode)) refresh();
+  if (!document.hidden) {
+    serviceWorkerRegistration?.update().catch(() => {});
+    if (connection?.readToken || connection?.feedCode) refresh();
+  }
 });
 
 boot();

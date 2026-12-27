@@ -1,4 +1,4 @@
-const CACHE = "codex-status-lamp-v4";
+const CACHE = "codex-status-lamp-v5";
 const SHELL = [
   "./",
   "./index.html",
